@@ -1,0 +1,22 @@
+version: '3'
+
+services:
+  minio:
+    image: minio/minio:latest
+    container_name: minio-service
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - ./data:/data
+    environment:
+      MINIO_ROOT_USER: minodev
+      MINIO_ROOT_PASSWORD: minodevdeprj
+    command: server --console-address ":9001" /data
+    networks:
+      - airflow_net
+      
+networks:
+  airflow_net:
+    name: airflow_net
+    # external: true
