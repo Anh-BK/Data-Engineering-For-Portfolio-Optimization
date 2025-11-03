@@ -1,3 +1,5 @@
+CREATE DATABASE stockdb;
+
 CREATE SCHEMA IF NOT EXISTS stockmarket;
 
 CREATE TABLE IF NOT EXISTS stock_price (

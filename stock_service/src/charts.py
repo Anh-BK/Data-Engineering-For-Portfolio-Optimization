@@ -10,6 +10,7 @@ import altair as alt
 import polars as pl
 import numpy as np
 from scipy.stats import norm
+import plotly.graph_objects as go
 from datetime import date, timedelta
 
 
@@ -273,4 +274,14 @@ def create_exp_chart(df: pl.DataFrame) -> alt.Chart:
         .properties(title=f"Largest Ticker Exposures (as of {as_of:%F})")
     )
     fig = f_rtg | f_ticker
+    return fig
+
+def create_anomaly_plot(data, anomalies, title):
+    anomaly_points = data.filter(anomalies)
+
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=data['date'], y=data['price'], mode='lines', name='Close Price'))
+    fig.add_trace(go.Scatter(x=anomaly_points["date"], y=anomaly_points["price"], mode='markers', name='Anomalies',
+                             marker=dict(color='red', size=8)))
+    fig.update_layout(title=title, xaxis_title='Date', yaxis_title='Price')
     return fig

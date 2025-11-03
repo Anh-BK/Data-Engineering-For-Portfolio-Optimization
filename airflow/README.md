@@ -1,24 +1,20 @@
  #### Setup
- 
- In order to allow a correct run of the Airflow this setup had to be made:
- 
-  [Airflow Setup with Docker, through official guidelines](MainSETUP.md)
 
  #### Execution
  
   1. The image was built but only on the first time (it was necessary to rebuilt in case of changes of DockerFile):
      ```shell
-     docker-compose build
+     docker compose -f ./docker-compose.local-executor.yaml build
      ```
 
- 2. I initialized the Airflow scheduler, DB, and other config
-    ```shell
-    docker-compose up airflow-init
-    ```
+ 2. Start all components
+   ```shell
+   docker compose -f ./docker-compose.local-executor.yaml up
+   ```
 
- 3. Kick up the all the services from the container:
+ 3. Only start DB:
     ```shell
-    docker-compose up
+    docker compose -f ./docker-compose.local-executor.yaml up postgres -d
     ```
 
  4. Login to Airflow web UI on `localhost:8080` with default creds: `airflow/airflow`
@@ -32,9 +28,8 @@
  
 
 At the end of the process I just shut down the container/s:
-    
-    ```
-    docker-compose down
-    ```
+   ```bash
+   docker compose -f ./docker-compose.local-executor.yaml down
+   ```
 
 

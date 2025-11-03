@@ -15,9 +15,7 @@ s3_hook = S3Hook(aws_conn_id="minio_s3")
 s3creds = s3_hook.get_credentials()
 s3conn = BaseHook.get_connection("minio_s3")
 
-
 logger = LoggingMixin().log
-
 
 @dag(
     start_date=datetime(2023, 1, 1),
@@ -61,7 +59,10 @@ def stock_market_ingest():
     get_stock_prices = PythonOperator(
         task_id = 'get_stock_prices',
         python_callable=_get_stock_prices,
-        op_kwargs={'base_url':'{{task_instance.xcom_pull(task_ids = "is_api_availabe")}}'}
+        op_kwargs={
+            'base_url':'{{task_instance.xcom_pull(task_ids = "is_api_availabe")}}',
+            'start_date': '2017-01-01'
+        }
     )
 
     store_prices = PythonOperator(
@@ -82,7 +83,6 @@ def stock_market_ingest():
             '--output-path', f"stock-market/formatted_prices"
         ],
     )
-
 
     get_formated_prices = PythonOperator(
         task_id='get_formated_prices',

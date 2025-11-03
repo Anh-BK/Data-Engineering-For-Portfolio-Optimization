@@ -210,8 +210,11 @@ class DataManager:
                 self.t_fund.select(pl.col("id", "name")),
                 left_on="fund_id",
                 right_on="id",
+                how="inner"
             )
             .filter(pl.col("name").is_in(names))
+            .group_by(["date", "name"])
+            .agg(pl.col("price").mean())  # or .last(), depending on your use case
             .pivot(index="date", columns="name", values="price")
             .sort("date")
             .fill_null(strategy="forward")
@@ -333,3 +336,23 @@ class DataManager:
             .with_columns(pl.col("m_rating").fill_null("NR"))
         )
         return df
+    
+    def detect_zscore_anomalies(self, name, threshold=3.0):
+        df = (
+            self.t_price.join(
+                self.t_fund,
+                left_on="fund_id",
+                right_on="id",
+                how="inner"
+            )
+            .filter(pl.col("name") == name)
+            .sort("date")
+            .fill_null(strategy="forward")
+        )
+
+        df = df.with_columns(
+            (pl.col("price") - pl.col("price").mean() / pl.col("price").std()).alias("z_score")
+        )
+
+        anomalies = df["z_score"].abs() > threshold
+        return df, anomalies

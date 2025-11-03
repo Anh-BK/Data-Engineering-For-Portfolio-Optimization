@@ -7,10 +7,14 @@ from airflow.providers.postgres.hooks.postgres import PostgresHook
 from airflow.exceptions import AirflowNotFoundException
 from airflow.utils.log.logging_mixin import LoggingMixin
 from contextlib import contextmanager
+from datetime import datetime
+import polars as pl
+from sqlalchemy import create_engine, text
 
 import tempfile
 import requests
 import json
+import time
 import os
 
 BUCKET_NAME = 'stock-market'
@@ -52,10 +56,20 @@ def _get_stocks(schema: str, table: str):
 def _get_stock_prices(base_url: str, **kwargs):
     ti = kwargs['ti']
     symbols = ti.xcom_pull(task_ids='get_stocks')
+    start_date_str = kwargs.get("start_date", None)
+    if start_date_str:
+        start_timestamp = int(datetime.strptime(start_date_str, "%Y-%m-%d").timestamp())
+    else:
+        start_timestamp = None
 
     stock_data = []
     for ticker_id, ticker in symbols:
-        url = f"{base_url}{ticker}?metrics=high?&interval=1d&range=1y"
+        if start_timestamp:
+            end_timestamp = int(time.time())
+            url = f"{base_url}{ticker}?interval=1d&period1={start_timestamp}&period2={end_timestamp}&range=max"
+        else:
+            url = f"{base_url}{ticker}?interval=1d&range=1y"
+        logger.info(f"Url: {url}")
         api = BaseHook.get_connection('stock_api')
         response = requests.get(url, headers = api.extra_dejson['headers'], timeout=10)
         stock_json = response.json()['chart']['result'][0]
@@ -150,3 +164,66 @@ def _load_to_dw(task_name: str, schema: str, table: str, **context):
                     raise e
 
             conn.commit()
+
+
+def _update_expected_return():
+    FUND_COLS: list = [
+        pl.col("id").cast(pl.Int16),
+        pl.col("name").cast(pl.Utf8),
+        pl.col("long_name").cast(pl.Utf8),
+        pl.col("yahoo").cast(pl.Utf8),
+        pl.col("portf").cast(pl.Utf8),
+        pl.col("exp_ret").cast(pl.Float64),
+    ]
+
+    PRICE_COLS: list = [
+        pl.col("fund_id").cast(pl.Int16),
+        pl.col("date").cast(pl.Date),
+        pl.col("price").cast(pl.Float64),
+    ]
+
+    db_url = "postgresql+psycopg2://airflow:airflow@postgres:5432/stockdb"
+    engine = create_engine(db_url)
+
+    t_price = pl.read_database("SELECT * FROM stockmarket.stock_price", engine).select(PRICE_COLS)
+    t_fund = pl.read_database("SELECT * FROM stockmarket.fund", engine).with_columns(FUND_COLS)
+
+    df = (
+        t_price.join(
+            t_fund,
+            left_on="fund_id",
+            right_on="id",
+            how="inner",
+        )
+        .select([
+            pl.col("fund_id").alias("id"),
+            pl.col("date"),
+            pl.col("name"),
+            pl.col("price")
+        ])
+    )
+
+    yearly_returns = (
+        df.group_by(["id", "name", pl.col("date").dt.truncate("1y")])
+        .agg(pl.col("price").last().alias("year_end_price"))
+        .sort(["name", "date"])
+        .with_columns([
+            pl.col("year_end_price").pct_change().over("name").alias("yearly_return")
+        ])
+    )
+
+    ind_er = (
+        yearly_returns
+        .group_by(["id", "name"])
+        .agg(pl.col("yearly_return").mean().alias("expected_return"))
+        .sort("expected_return", descending=True)
+    )
+
+    with engine.begin() as conn:
+        for row in ind_er.iter_rows(named=True):
+            query = text("""
+                UPDATE stockmarket.fund
+                SET exp_ret = :expected_return
+                WHERE id = :id
+            """)
+            conn.execute(query, {"expected_return": float(row["expected_return"]), "id": int(row["id"])})

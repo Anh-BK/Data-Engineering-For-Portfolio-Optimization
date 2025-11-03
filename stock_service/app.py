@@ -176,7 +176,7 @@ def create_edit_assumptions_tab(db: DataManager) -> None:
         st.rerun()  # Make sure the values are updated
 
 
-def create_fund_info_tab(db):
+def create_fund_info_tab(db: DataManager):
     col1, col2 = st.columns([4, 1])
     with col2:
         # Select & Statistics
@@ -205,9 +205,14 @@ def create_fund_info_tab(db):
     else:
         st.info(f"Exposure info NOT available for {name}")
 
+    st.subheader('Anomalies')
+    data, zscore_anomalies = db.detect_zscore_anomalies(name=name)
+    st.plotly_chart(charts.create_anomaly_plot(data, zscore_anomalies, 'Z-Score Anomalies'))
+
+
 
 def main() -> None:
-    st.title("Porfolio Optimization")
+    st.title("Portfolio Optimization")
     db = get_db()
 
     with st.sidebar:

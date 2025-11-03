@@ -1,0 +1,3 @@
+- Python version: 3.10.8
+- Package installation: `pip install -r requirements.txt`
+- Run app: `bash run.sh`
